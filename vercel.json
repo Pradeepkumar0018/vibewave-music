@@ -4,8 +4,14 @@
   "installCommand": "npm install",
   "outputDirectory": "client/dist",
   "functions": {
-    "api/[...path].js": {
+    "api/index.js": {
       "includeFiles": "{data/spotify_tracks.csv,server/models/emotion-knn.json}"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    }
+  ]
 }
