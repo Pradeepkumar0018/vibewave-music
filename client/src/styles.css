@@ -425,6 +425,52 @@ select:focus { border-color: var(--mood-a); }
 .blend-slider-row input[type="range"] { flex: 1; accent-color: var(--mood-a); }
 .blend-slider-row b { color: #f4eef7; }
 
+/* Gen-Z Meme Roast Card */
+.roast-card {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--roast-color) 42%, #2f2a38);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--roast-color) 14%, #17151e), #131218);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--roast-color) 10%, transparent);
+}
+.roast-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.roast-badge-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.roast-badge {
+  font-size: 9px; font-weight: 800; letter-spacing: 1px;
+  padding: 3px 8px; border-radius: 999px;
+  background: var(--roast-color); color: #16121a;
+}
+.roast-template { font-size: 11px; color: #b9b1c2; font-weight: 500; }
+.roast-mode-toggle {
+  display: inline-flex; padding: 2px; border-radius: 9px;
+  background: #1c1a22; border: 1px solid #322c3b; gap: 2px;
+}
+.roast-mode-toggle button {
+  height: 26px; padding: 0 10px; border: 0; border-radius: 7px;
+  background: transparent; color: #9c95a5; font-size: 10px; font-weight: 600;
+  white-space: nowrap;
+}
+.roast-mode-toggle button.on { background: color-mix(in srgb, var(--roast-color) 28%, #26212e); color: #fff; }
+.roast-line {
+  font: 700 16px/1.45 Manrope, 'Noto Sans Tamil', sans-serif;
+  color: #f8f4fb; margin: 13px 0 14px;
+}
+.roast-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.roast-stat { background: #ffffff08; border: 1px solid #ffffff12; border-radius: 9px; padding: 8px 10px; }
+.rs-head { display: flex; justify-content: space-between; font-size: 10px; color: #c4bccd; margin-bottom: 5px; }
+.rs-head b { color: var(--roast-color); }
+.rs-bar { height: 5px; border-radius: 5px; background: #2c2734; overflow: hidden; }
+.rs-bar i { display: block; height: 100%; border-radius: 5px; background: var(--roast-color); transition: width 0.5s ease; }
+.roast-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.action-btn.yt { border-color: #ff555555; color: #ff9c9c; background: #ff444418; text-decoration: none; }
+.action-btn.ig { border-color: #e6683c55; color: #ffc19c; background: linear-gradient(90deg, #833ab422, #fd1d1d22, #fcb04522); text-decoration: none; }
+.action-btn { text-decoration: none; }
+@media (max-width: 760px) {
+  .roast-stats { grid-template-columns: 1fr; }
+  .roast-line { font-size: 14px; }
+}
+
 /* Voice + Tap-BPM Studio Grid */
 .studio-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 11px; margin-top: 13px; }
 .voice-box {

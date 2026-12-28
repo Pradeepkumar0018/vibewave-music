@@ -147,12 +147,41 @@ function blendedTarget(mood, blendMood, blendWeight = 0) {
   };
 }
 
+const OTHER_LANG_PATTERNS = {
+  tamil: /\b(telugu|malayalam|kannada|hindi|bengali|punjabi|marathi|gujarati|bhojpuri|odia|assamese)\b|\b(nenevaro|nuvvu|nuvve|prema|premisthe|neeve|gundellona|pelli|manasu|povodhe|evare|cheliya|oore|emiti|kotha|hrudayam|priyaa|bangaaram)\b/i,
+  telugu: /\b(tamil|malayalam|kannada|hindi|punjabi|bengali|marathi)\b/i,
+  malayalam: /\b(tamil|telugu|kannada|hindi|punjabi|bengali|marathi)\b/i,
+  hindi: /\b(tamil|telugu|malayalam|kannada|bengali|marathi)\b/i
+};
+
+function isLikelyWrongLanguage(song, selectedLanguage) {
+  const pattern = OTHER_LANG_PATTERNS[selectedLanguage];
+  if (!pattern) return false;
+  const text = `${song.trackName} ${song.albumName}`;
+  return pattern.test(text);
+}
+
+function matchEra(song, era) {
+  if (!era || era === 'all') return true;
+  const y = song.year || 0;
+  if (!y) return false;
+  if (era === 'genz' || era === 'modern') return y >= 2019;
+  if (era === '2010s') return y >= 2010 && y <= 2018;
+  if (era === '90s') return y >= 1990 && y <= 2009;
+  if (era === 'classic') return y <= 1999;
+  return true;
+}
+
 function filterPool(catalog, { language, vibe, q, era }) {
   let pool = catalog;
   const selectedLanguage = (language || 'Tamil').trim().toLowerCase();
   if (selectedLanguage && selectedLanguage !== 'all' && selectedLanguage !== 'world') {
-    const langFiltered = pool.filter(song => song.language.toLowerCase() === selectedLanguage);
-    if (langFiltered.length) pool = langFiltered;
+    const langFiltered = pool.filter(song => song.language.toLowerCase() === selectedLanguage && !isLikelyWrongLanguage(song, selectedLanguage));
+    if (langFiltered.length >= 12) pool = langFiltered;
+    else {
+      const loose = pool.filter(song => song.language.toLowerCase() === selectedLanguage);
+      if (loose.length) pool = loose;
+    }
   }
 
   const selectedVibe = (vibe || 'all').trim().toLowerCase();
@@ -164,9 +193,10 @@ function filterPool(catalog, { language, vibe, q, era }) {
     if (anyFiltered.length) pool = anyFiltered;
   }
 
-  if (era === 'classic') pool = pool.filter(song => song.year && song.year <= 2005);
-  else if (era === '2010s') pool = pool.filter(song => song.year && song.year >= 2006 && song.year <= 2018);
-  else if (era === 'modern') pool = pool.filter(song => song.year && song.year >= 2019);
+  if (era && era !== 'all') {
+    const eraFiltered = pool.filter(song => matchEra(song, era));
+    if (eraFiltered.length >= 12) pool = eraFiltered;
+  }
 
   const query = (q || '').trim().toLowerCase();
   if (query) {
@@ -210,14 +240,15 @@ function hashSeed(input) {
   return Math.abs(h);
 }
 
-export async function buildJourney({ fromMood = 'sad', toMood = 'happy', steps = 6, language = 'Tamil', vibe = 'all', bpm = 0, seed = '' }) {
+export async function buildJourney({ fromMood = 'sad', toMood = 'happy', steps = 6, language = 'Tamil', vibe = 'all', era = 'all', bpm = 0, seed = '' }) {
   const catalog = await getCatalog();
   const count = clamp(Number(steps) || 6, 4, 10);
   const start = moodTarget(fromMood);
   const end = moodTarget(toMood);
   const targetBpm = Number(bpm) > 40 && Number(bpm) < 230 ? Number(bpm) : 0;
 
-  let pool = filterPool(catalog, { language, vibe });
+  let pool = filterPool(catalog, { language, vibe, era });
+  if (pool.length < count * 2) pool = filterPool(catalog, { language, era });
   if (pool.length < count * 2) pool = filterPool(catalog, { language });
   if (pool.length < count) pool = catalog;
 
@@ -310,20 +341,40 @@ function normalizeTitleKey(name = '') {
     .trim();
 }
 
-export async function getBlindGems({ mood = 'happy', language = 'All', vibe = 'all', count = 6 }) {
+export async function getBlindGems({ mood = 'happy', language = 'All', vibe = 'all', era = 'genz', exclude = '', excludeTitles = '', count = 6 }) {
   const catalog = await getCatalog();
   const target = moodTarget(mood);
-  let pool = filterPool(catalog, { language, vibe });
-  if (pool.length < 12) pool = catalog;
+  const selectedLanguage = (language || 'All').trim().toLowerCase();
+  const excludedIds = new Set(String(exclude || '').split(',').map(s => s.trim()).filter(Boolean));
+  const excludedTitleKeys = new Set(String(excludeTitles || '').split('|').map(s => normalizeTitleKey(s)).filter(Boolean));
+
+  let pool = filterPool(catalog, { language, vibe, era });
+  if (pool.length < 18) pool = filterPool(catalog, { language, era });
+  if (pool.length < 18) pool = filterPool(catalog, { language });
+  if (selectedLanguage && selectedLanguage !== 'all' && selectedLanguage !== 'world') {
+    const strictLang = pool.filter(song => song.language.toLowerCase() === selectedLanguage && !isLikelyWrongLanguage(song, selectedLanguage));
+    if (strictLang.length >= 6) pool = strictLang;
+  }
 
   const limit = clamp(Number(count) || 6, 3, 12);
-  const scored = pool
-    .filter(song => song.popularity <= 62 && song.tempo > 50)
-    .map(song => ({
-      ...song,
-      match: Math.round(scoreSong(song, target) * 100),
-      gemScore: scoreSong(song, target) + (65 - song.popularity) / 420
-    }))
+  const freshPool = pool.filter(song => !excludedIds.has(song.trackId) && !excludedTitleKeys.has(normalizeTitleKey(song.trackName)));
+  const activePool = freshPool.length >= limit ? freshPool : pool.filter(song => !excludedIds.has(song.trackId));
+  const finalPool = activePool.length >= limit ? activePool : pool;
+
+  const scored = finalPool
+    .filter(song => song.tempo > 50 && (era === '90s' || era === 'classic' ? true : (song.year || 2000) >= 2000 || era === 'all'))
+    .map(song => {
+      const pop = song.popularity || 25;
+      // Sweet spot: underrated trending gems rather than 0-popularity obscure rips
+      const popBonus = era === 'genz'
+        ? (pop >= 20 && pop <= 78 ? 0.14 : -0.05) + ((song.year || 2015) - 2000) / 180
+        : (pop >= 12 && pop <= 74 ? 0.12 : 0);
+      return {
+        ...song,
+        match: Math.round(scoreSong(song, target) * 100),
+        gemScore: scoreSong(song, target) + popBonus
+      };
+    })
     .sort((a, b) => b.gemScore - a.gemScore);
 
   const uniqueTop = [];
@@ -333,13 +384,31 @@ export async function getBlindGems({ mood = 'happy', language = 'All', vibe = 'a
     if (seenTitles.has(key)) continue;
     seenTitles.add(key);
     uniqueTop.push(item);
-    if (uniqueTop.length >= 60) break;
+    if (uniqueTop.length >= 160) break;
   }
 
-  // Shuffle unique pool for fresh hidden gems on every visit
+  // Shuffle top pool thoroughly for fresh zero-repeat discoveries
   for (let i = uniqueTop.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [uniqueTop[i], uniqueTop[j]] = [uniqueTop[j], uniqueTop[i]];
   }
-  return uniqueTop.slice(0, limit);
+
+  // Pick up to limit while limiting same primary artist to max 1 per batch for maximum variety
+  const chosen = [];
+  const artistCount = new Map();
+  for (const item of uniqueTop) {
+    const artist = item.artistName.split(',')[0].trim().toLowerCase();
+    if ((artistCount.get(artist) || 0) >= 1) continue;
+    artistCount.set(artist, 1);
+    chosen.push(item);
+    if (chosen.length >= limit) break;
+  }
+  if (chosen.length < limit) {
+    for (const item of uniqueTop) {
+      if (chosen.some(c => c.trackId === item.trackId)) continue;
+      chosen.push(item);
+      if (chosen.length >= limit) break;
+    }
+  }
+  return chosen;
 }

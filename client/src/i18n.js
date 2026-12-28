@@ -94,8 +94,10 @@ export const TRANSLATIONS = {
     allWorld: 'All Languages',
     eraLabel: 'Era',
     eraAll: 'All Years',
-    eraClassic: 'Classic (≤2005)',
-    era2010s: '2006–2018',
+    eraGenz: 'Gen-Z (2019+)',
+    era2010s: '2010s Bangers',
+    era90s: '90s & 2000s Gold',
+    eraClassic: 'Classic (≤1999)',
     eraModern: '2019–2024',
     mixEyebrow: 'CURATED FROM YOUR AUDIO DNA',
     mixTitlePrefix: 'Your',
@@ -158,7 +160,15 @@ export const TRANSLATIONS = {
     dnaDance: 'Dance',
     flowLabel: 'flow',
     modeMajor: 'Major',
-    modeMinor: 'Minor'
+    modeMinor: 'Minor',
+    roastBadge: 'GEN-Z MEME ROAST',
+    roastFriendly: 'Friendly',
+    roastSavage: 'Full Roast',
+    roastAgain: 'Roast Again',
+    roastYt: 'YouTube Memes',
+    roastIg: 'Insta Reels',
+    roastSave: 'Story Card PNG',
+    resetSeen: 'Reset Seen'
   },
   ta: {
     brandSub: 'மியூசிக்',
@@ -209,8 +219,10 @@ export const TRANSLATIONS = {
     allWorld: 'அனைத்து மொழிகள்',
     eraLabel: 'காலம்',
     eraAll: 'எல்லா காலமும்',
-    eraClassic: 'கிளாசிக் (≤2005)',
-    era2010s: '2006–2018',
+    eraGenz: 'Gen-Z (2019+)',
+    era2010s: '2010s ஹிட்ஸ்',
+    era90s: '90s & 2000s கோல்ட்',
+    eraClassic: 'கிளாசிக் (≤1999)',
     eraModern: '2019–2024',
     mixEyebrow: 'இசைத் தரவு அடிப்படையில்',
     mixTitlePrefix: 'உங்கள்',
@@ -273,7 +285,15 @@ export const TRANSLATIONS = {
     dnaDance: 'ஆட்டம்',
     flowLabel: 'ஓட்டம்',
     modeMajor: 'மேஜர்',
-    modeMinor: 'மைனர்'
+    modeMinor: 'மைனர்',
+    roastBadge: 'ஜென்-இசட் மீம் கலாய்',
+    roastFriendly: 'நட்பா',
+    roastSavage: 'ஃபுல் கலாய்',
+    roastAgain: 'இன்னொன்னு',
+    roastYt: 'YouTube மீம்ஸ்',
+    roastIg: 'Insta ரீல்ஸ்',
+    roastSave: 'ஸ்டோரி கார்டு',
+    resetSeen: 'மீண்டும் புதுசா'
   }
 };
 

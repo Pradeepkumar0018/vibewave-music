@@ -43,7 +43,13 @@ app.get('/api/health', async (_req, res) => {
     ok: true,
     database: mongoose.connection.readyState === 1 ? 'connected' : 'local-catalog',
     catalog: { totalTracks: meta.totalTracks, languages: meta.languages.length },
-    model: { ready: Boolean(model?.samples?.length), samples: model?.samples?.length || 0 }
+    model: {
+      ready: Boolean(model?.samples?.length),
+      version: model?.version || 1,
+      samples: model?.samples?.length || 0,
+      features: model?.featureCount || model?.samples?.[0]?.features?.length || 5,
+      metrics: model?.metrics || null
+    }
   });
 });
 
@@ -80,6 +86,7 @@ app.get('/api/journey', async (req, res, next) => {
       steps: req.query.steps || 6,
       language: req.query.language || 'Tamil',
       vibe: req.query.vibe || 'all',
+      era: req.query.era || 'all',
       bpm: req.query.bpm || 0,
       seed: req.query.seed || ''
     });
@@ -93,6 +100,9 @@ app.get('/api/gems', async (req, res, next) => {
       mood: req.query.mood || 'happy',
       language: req.query.language || 'All',
       vibe: req.query.vibe || 'all',
+      era: req.query.era || 'genz',
+      exclude: req.query.exclude || '',
+      excludeTitles: req.query.excludeTitles || '',
       count: req.query.count || 6
     });
     res.json({ songs });

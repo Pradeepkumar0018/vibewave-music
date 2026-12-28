@@ -186,3 +186,112 @@ export function downloadJourneyPoster({ fromMood, toMood, language, songs, avgSm
   link.href = canvas.toDataURL('image/png');
   link.click();
 }
+
+export function downloadRoastPoster({ mood, language, line, template, stats = [], topSong, uiLang = 'en' }) {
+  const W = 1080;
+  const H = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const accent = moodColor(mood);
+
+  ctx.fillStyle = '#0d0d12';
+  ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(540, 520, 80, 540, 520, 760);
+  glow.addColorStop(0, `${accent}55`);
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  roundRect(ctx, 56, 56, W - 112, H - 112, 46);
+  ctx.strokeStyle = `${accent}66`;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffffbb';
+  ctx.font = '800 28px Manrope, sans-serif';
+  ctx.fillText('VIBEWAVE MUSIC · MEME VIBE CHECK', 112, 160);
+
+  ctx.fillStyle = accent;
+  ctx.font = '800 72px Manrope, sans-serif';
+  ctx.fillText(moodLabel(mood, uiLang).toUpperCase(), 112, 275);
+
+  ctx.fillStyle = '#b4adb9';
+  ctx.font = '600 28px DM Sans, sans-serif';
+  ctx.fillText(`${language} · ${template}`, 112, 335);
+
+  // Roast text wrapped
+  roundRect(ctx, 100, 410, W - 200, 480, 32);
+  ctx.fillStyle = '#ffffff0d';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff1e';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8f5fc';
+  ctx.font = '700 44px DM Sans, sans-serif';
+  const words = String(line || '').split(' ');
+  let current = '';
+  let y = 515;
+  for (const word of words) {
+    const test = current ? `${current} ${word}` : word;
+    if (ctx.measureText(test).width > W - 280) {
+      ctx.fillText(current, 145, y);
+      current = word;
+      y += 66;
+    } else current = test;
+  }
+  if (current) ctx.fillText(current, 145, y);
+
+  // Funny Gen-Z stat meters
+  let sy = 1000;
+  for (const [label, pct] of stats) {
+    ctx.fillStyle = '#cfc7d8';
+    ctx.font = '700 30px Manrope, sans-serif';
+    ctx.fillText(label, 112, sy);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = accent;
+    ctx.fillText(`${pct}%`, W - 112, sy);
+    ctx.textAlign = 'left';
+
+    roundRect(ctx, 112, sy + 20, W - 224, 24, 12);
+    ctx.fillStyle = '#ffffff18';
+    ctx.fill();
+    roundRect(ctx, 112, sy + 20, Math.max(24, ((W - 224) * pct) / 100), 24, 12);
+    ctx.fillStyle = accent;
+    ctx.fill();
+    sy += 118;
+  }
+
+  // Prescribed song
+  if (topSong) {
+    roundRect(ctx, 100, 1430, W - 200, 220, 30);
+    ctx.fillStyle = `${accent}1e`;
+    ctx.fill();
+    ctx.strokeStyle = `${accent}66`;
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.font = '800 24px Manrope, sans-serif';
+    ctx.fillText('PRESCRIBED TRACK', 142, 1492);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 40px Manrope, sans-serif';
+    const title = topSong.trackName.length > 30 ? `${topSong.trackName.slice(0, 29)}…` : topSong.trackName;
+    ctx.fillText(title, 142, 1554);
+    ctx.fillStyle = '#d3cbd9';
+    ctx.font = '500 28px DM Sans, sans-serif';
+    const artist = topSong.artistName.length > 38 ? `${topSong.artistName.slice(0, 37)}…` : topSong.artistName;
+    ctx.fillText(artist, 142, 1602);
+  }
+
+  ctx.fillStyle = '#ffffff6e';
+  ctx.font = '700 24px Manrope, sans-serif';
+  ctx.fillText('ZERO LOGIN  ·  VIBEWAVE-MUSIC.VERCEL.APP', 112, H - 110);
+
+  const link = document.createElement('a');
+  link.download = `vibewave-roast-${mood.toLowerCase()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}

@@ -10,7 +10,8 @@ import {
   moodColor, moodLabel, vibeLabel
 } from './i18n.js';
 import { AmbientEngine, recordVoiceWav } from './audioTools.js';
-import { decodeShareHash, downloadJourneyPoster, encodeShareHash } from './posterCanvas.js';
+import { decodeShareHash, downloadJourneyPoster, downloadRoastPoster, encodeShareHash } from './posterCanvas.js';
+import { getMemeRoast } from './memeData.js';
 
 function readLocalFavorites() {
   try {
@@ -138,9 +139,23 @@ export default function App() {
   const [worldSongs, setWorldSongs] = useState([]);
   const [worldBusy, setWorldBusy] = useState(false);
 
-  // Blind Gems state
+  // Blind Gems state (persists seen IDs + titles in localStorage so songs don't repeat even after refresh!)
   const [gems, setGems] = useState([]);
+  const [gemsEra, setGemsEra] = useState('genz');
+  const [seenCount, setSeenCount] = useState(() => {
+    try { return (JSON.parse(localStorage.getItem('vibewave-seen-gems') || '[]')).length; } catch { return 0; }
+  });
   const [flippedIds, setFlippedIds] = useState(() => new Set());
+  const seenGemIdsRef = useRef((() => {
+    try { return new Set(JSON.parse(localStorage.getItem('vibewave-seen-gems') || '[]')); } catch { return new Set(); }
+  })());
+  const seenGemTitlesRef = useRef((() => {
+    try { return new Set(JSON.parse(localStorage.getItem('vibewave-seen-gem-titles') || '[]')); } catch { return new Set(); }
+  })());
+
+  // Gen-Z Meme Roast state
+  const [roastMode, setRoastMode] = useState('savage');
+  const [roastVariant, setRoastVariant] = useState(0);
 
   // Voice & BPM state
   const [recording, setRecording] = useState(false);
@@ -276,25 +291,62 @@ export default function App() {
     }
   }, [fromMood, toMood, journeySteps, language, vibe, targetBpm, flash]);
 
-  // Load Blind Gems
+  // Load Blind Gems (era-aware + zero repeats across clicks AND refreshes by ID + title!)
   const loadGems = useCallback(async (opts = {}) => {
     const selectedMood = opts.mood ?? mood;
     const selectedLang = opts.language ?? language;
     const selectedVibe = opts.vibe ?? vibe;
+    const selectedEra = opts.era ?? gemsEra;
+    const resetSeen = Boolean(opts.resetSeen);
+    if (resetSeen) {
+      seenGemIdsRef.current.clear();
+      seenGemTitlesRef.current.clear();
+      setSeenCount(0);
+      try {
+        localStorage.removeItem('vibewave-seen-gems');
+        localStorage.removeItem('vibewave-seen-gem-titles');
+      } catch { /* ignore */ }
+    }
     setBusy(true);
     setFlippedIds(new Set());
     try {
-      const params = new URLSearchParams({ mood: selectedMood, language: selectedLang, vibe: selectedVibe, count: '6' });
+      const excludeList = [...seenGemIdsRef.current].slice(-180).join(',');
+      const excludeTitleList = [...seenGemTitlesRef.current].slice(-120).join('|');
+      const params = new URLSearchParams({
+        mood: selectedMood,
+        language: selectedLang,
+        vibe: selectedVibe,
+        era: selectedEra,
+        count: '6'
+      });
+      if (excludeList) params.set('exclude', excludeList);
+      if (excludeTitleList) params.set('excludeTitles', excludeTitleList);
       const res = await fetch(`/api/gems?${params}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load gems');
-      setGems(data.songs || []);
+      const incoming = data.songs || [];
+      for (const s of incoming) {
+        seenGemIdsRef.current.add(s.trackId);
+        const normT = String(s.trackName || '').toLowerCase().replace(/\(from.*?\)|\[from.*?\]|\(.*?version.*?\)|-.*?(from|remix|version).*$/gi, '').replace(/[^a-z0-9]+/g, ' ').trim();
+        if (normT) seenGemTitlesRef.current.add(normT);
+      }
+      setSeenCount(seenGemIdsRef.current.size);
+      try {
+        localStorage.setItem('vibewave-seen-gems', JSON.stringify([...seenGemIdsRef.current].slice(-250)));
+        localStorage.setItem('vibewave-seen-gem-titles', JSON.stringify([...seenGemTitlesRef.current].slice(-200)));
+      } catch { /* ignore */ }
+      setGems(incoming);
     } catch {
       flash('Could not load Blind Gems right now.');
     } finally {
       setBusy(false);
     }
-  }, [mood, language, vibe, flash]);
+  }, [mood, language, vibe, gemsEra, flash]);
+
+  const activeRoast = useMemo(
+    () => getMemeRoast({ mood, language: language === 'All' ? (uiLang === 'ta' ? 'Tamil' : 'English') : language, mode: roastMode, variant: roastVariant }),
+    [mood, language, uiLang, roastMode, roastVariant]
+  );
 
   // World Live Search
   const runWorldSearch = useCallback(async (term = worldQuery, country = worldCountry) => {
@@ -870,6 +922,51 @@ export default function App() {
                   </div>
                 )}
 
+                {/* Gen-Z Meme Roast Card */}
+                <div className="roast-card" style={{ '--roast-color': moodColor(mood) }}>
+                  <div className="roast-top">
+                    <div className="roast-badge-row">
+                      <span className="roast-badge">{t.roastBadge}</span>
+                      <span className="roast-template">{activeRoast.language} · {activeRoast.template}</span>
+                    </div>
+                    <div className="roast-mode-toggle">
+                      <button type="button" className={roastMode === 'friendly' ? 'on' : ''} onClick={() => setRoastMode('friendly')}>😊 {t.roastFriendly}</button>
+                      <button type="button" className={roastMode === 'savage' ? 'on' : ''} onClick={() => setRoastMode('savage')}>🔥 {t.roastSavage}</button>
+                    </div>
+                  </div>
+                  <p className="roast-line">{activeRoast.line}</p>
+                  <div className="roast-stats">
+                    {activeRoast.stats.map(([label, pct]) => (
+                      <div key={label} className="roast-stat">
+                        <div className="rs-head"><span>{label}</span><b>{pct}%</b></div>
+                        <div className="rs-bar"><i style={{ width: `${pct}%` }}></i></div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="roast-actions">
+                    <button type="button" className="action-btn" onClick={() => setRoastVariant(v => v + 1)}>
+                      <RefreshCw size={13} /> {t.roastAgain}
+                    </button>
+                    <a className="action-btn yt" href={activeRoast.ytUrl} target="_blank" rel="noopener noreferrer">
+                      <Play size={13} /> {t.roastYt}
+                    </a>
+                    <a className="action-btn ig" href={activeRoast.igUrl} target="_blank" rel="noopener noreferrer">
+                      <Sparkles size={13} /> {t.roastIg}
+                    </a>
+                    <button type="button" className="action-btn accent" onClick={() => downloadRoastPoster({
+                      mood,
+                      language: activeRoast.language,
+                      line: activeRoast.line,
+                      template: activeRoast.template,
+                      stats: activeRoast.stats,
+                      topSong: songs[0],
+                      uiLang
+                    })}>
+                      <Download size={13} /> {t.roastSave}
+                    </button>
+                  </div>
+                </div>
+
                 <div className="studio-grid">
                   {/* Live Voice Studio */}
                   <div className="voice-box">
@@ -913,7 +1010,14 @@ export default function App() {
                 {voiceResult && (
                   <div className="voice-breakdown">
                     <div className="vb-left">
-                      <span className="eyebrow muted">{t.voiceEstimate} ({voiceResult.sampleCount} clips)</span>
+                      <span className="eyebrow muted">
+                        {t.voiceEstimate} ({voiceResult.sampleCount} clips{voiceResult.metrics?.top2Accuracy ? ` · Top-2 ${voiceResult.metrics.top2Accuracy}%` : ''})
+                      </span>
+                      {voiceResult.traits?.length > 0 && (
+                        <div className="dna-chips" style={{ marginTop: 6 }}>
+                          {voiceResult.traits.map(tr => <span key={tr} className="chip live">{tr}</span>)}
+                        </div>
+                      )}
                       <div className="vb-bars">
                         {(voiceResult.breakdown || [{ emotion: voiceResult.emotion, percent: voiceResult.confidence }]).map(item => (
                           <div key={item.emotion} className="vb-pill" style={{ '--c': moodColor(item.emotion) }}>
@@ -959,9 +1063,10 @@ export default function App() {
                       <span>{t.eraLabel}</span>
                       <select value={era} onChange={e => { setEra(e.target.value); loadSongs({ era: e.target.value }); }}>
                         <option value="all">{t.eraAll}</option>
-                        <option value="classic">{t.eraClassic}</option>
+                        <option value="genz">{t.eraGenz}</option>
                         <option value="2010s">{t.era2010s}</option>
-                        <option value="modern">{t.eraModern}</option>
+                        <option value="90s">{t.era90s}</option>
+                        <option value="classic">{t.eraClassic}</option>
                       </select>
                     </label>
                     <form onSubmit={e => { e.preventDefault(); loadSongs({ q: query }); }} className="search-box">
@@ -994,7 +1099,7 @@ export default function App() {
                     <div className="empty-state"><Music2 size={22} /><span>{t.emptySongs}</span></div>
                   )}
                 </div>
-                {model && <p className="model-note"><span className="model-dot"></span>Voice KNN model {model.ready ? `ready · ${model.samples} clips` : 'untrained'} · {meta.totalTracks.toLocaleString()} indexed tracks · Click play on any song for a live 30s preview lookup</p>}
+                {model && <p className="model-note"><span className="model-dot"></span>Voice model v{model.version || 2} ready · {model.samples} RAVDESS clips · {model.features || 25} audio features{model.metrics?.top2Accuracy ? ` · Top-1 ${model.metrics.top1Accuracy}% / Top-2 ${model.metrics.top2Accuracy}% (unseen speakers)` : ''}</p>}
               </section>
             </>
           )}
@@ -1166,14 +1271,37 @@ export default function App() {
                 <select value={mood} onChange={e => { setMood(e.target.value); loadGems({ mood: e.target.value }); }}>
                   {MOODS.map(m => <option key={m.name} value={m.name}>{m.icon} {moodLabel(m.name, uiLang)}</option>)}
                 </select>
-                <select value={language} onChange={e => { setLanguage(e.target.value); loadGems({ language: e.target.value }); }}>
+                <select value={language} onChange={e => { setLanguage(e.target.value); loadGems({ language: e.target.value, resetSeen: true }); }}>
                   {languageOptions.map(item => (
                     <option key={item.name} value={item.name}>{item.name === 'All' ? t.allWorld : item.name}</option>
                   ))}
                 </select>
-                <select value={vibe} onChange={e => { setVibe(e.target.value); loadGems({ vibe: e.target.value }); }}>
+                <select value={vibe} onChange={e => { setVibe(e.target.value); loadGems({ vibe: e.target.value, resetSeen: true }); }}>
                   {VIBE_OPTIONS.map(opt => <option key={opt.key} value={opt.key}>{opt.icon} {uiLang === 'ta' ? opt.ta : opt.en}</option>)}
                 </select>
+                {seenCount > 6 && (
+                  <button type="button" className="action-btn" onClick={() => loadGems({ resetSeen: true })}>
+                    {t.resetSeen} ({seenCount})
+                  </button>
+                )}
+              </div>
+
+              <div className="vibe-chips">
+                {[
+                  ['genz', '⚡ ' + t.eraGenz],
+                  ['2010s', '🎧 ' + t.era2010s],
+                  ['90s', '📼 ' + t.era90s],
+                  ['all', '🌐 ' + t.eraAll]
+                ].map(([key, label]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    className={`vibe-chip ${gemsEra === key ? 'selected' : ''}`}
+                    onClick={() => { setGemsEra(key); loadGems({ era: key, resetSeen: true }); }}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               <div className="gems-grid">
