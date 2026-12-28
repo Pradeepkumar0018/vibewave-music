@@ -5,7 +5,8 @@ import cors from 'cors';
 import multer from 'multer';
 import mongoose from 'mongoose';
 import FavoriteSession from './models/FavoriteSession.js';
-import { getCatalog, recommend } from './services/catalog.js';
+import { buildJourney, getBlindGems, getCatalog, getCatalogByIds, getCatalogMeta, recommend } from './services/catalog.js';
+import { resolvePreview, searchGlobalSongs } from './services/globalMusic.js';
 import { loadModel, predictEmotion } from './services/emotionModel.js';
 
 const app = express(), port = Number(process.env.PORT) || 4000;
@@ -37,26 +38,110 @@ function getFavoritesSession(req, res) {
 
 app.get('/api/health', async (_req, res) => {
   const model = await loadModel();
-  res.json({ ok: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'local-catalog', model: { ready: Boolean(model?.samples?.length), samples: model?.samples?.length || 0 } });
+  const meta = await getCatalogMeta();
+  res.json({
+    ok: true,
+    database: mongoose.connection.readyState === 1 ? 'connected' : 'local-catalog',
+    catalog: { totalTracks: meta.totalTracks, languages: meta.languages.length },
+    model: { ready: Boolean(model?.samples?.length), samples: model?.samples?.length || 0 }
+  });
+});
+
+app.get('/api/meta', async (_req, res, next) => {
+  try { res.json(await getCatalogMeta()); }
+  catch (error) { next(error); }
 });
 
 app.get('/api/songs', async (req, res, next) => {
   try {
     const catalog = await getCatalog(), language = (req.query.language || '').toLowerCase();
-    res.json(catalog.filter(song => !language || song.language.toLowerCase() === language).slice(0, 50));
+    res.json(catalog.filter(song => !language || language === 'all' || song.language.toLowerCase() === language).slice(0, 50));
   } catch (error) { next(error); }
 });
 
 app.get('/api/recommendations', async (req, res, next) => {
-  try { res.json({ mood: req.query.mood || 'Happy', language: req.query.language || 'Tamil', songs: await recommend(req.query) }); }
-  catch (error) { next(error); }
+  try {
+    const songs = await recommend(req.query);
+    res.json({
+      mood: req.query.mood || 'Happy',
+      blendMood: req.query.blendMood || '',
+      language: req.query.language || 'Tamil',
+      vibe: req.query.vibe || 'all',
+      songs
+    });
+  } catch (error) { next(error); }
+});
+
+app.get('/api/journey', async (req, res, next) => {
+  try {
+    const journey = await buildJourney({
+      fromMood: req.query.from || 'sad',
+      toMood: req.query.to || 'happy',
+      steps: req.query.steps || 6,
+      language: req.query.language || 'Tamil',
+      vibe: req.query.vibe || 'all',
+      bpm: req.query.bpm || 0,
+      seed: req.query.seed || ''
+    });
+    res.json(journey);
+  } catch (error) { next(error); }
+});
+
+app.get('/api/gems', async (req, res, next) => {
+  try {
+    const songs = await getBlindGems({
+      mood: req.query.mood || 'happy',
+      language: req.query.language || 'All',
+      vibe: req.query.vibe || 'all',
+      count: req.query.count || 6
+    });
+    res.json({ songs });
+  } catch (error) { next(error); }
+});
+
+app.get('/api/global/search', async (req, res) => {
+  try {
+    const songs = await searchGlobalSongs({
+      q: req.query.q || '',
+      country: req.query.country || 'IN',
+      limit: req.query.limit || 20
+    });
+    res.json({ songs, source: 'itunes-public' });
+  } catch (error) {
+    console.warn('Global search unavailable:', error.message);
+    res.status(502).json({ error: 'Global live search is temporarily unreachable. Try catalog discovery meanwhile.', songs: [] });
+  }
+});
+
+app.get('/api/preview', async (req, res) => {
+  try {
+    const preview = await resolvePreview({
+      trackName: req.query.title || '',
+      artistName: req.query.artist || '',
+      country: req.query.country || 'IN'
+    });
+    res.json(preview);
+  } catch {
+    res.json({ previewUrl: '', artworkUrl: '', appleUrl: '' });
+  }
+});
+
+app.post('/api/tracks/resolve', async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 20) : [];
+    const songs = await getCatalogByIds(ids);
+    res.json({ songs });
+  } catch (error) { next(error); }
 });
 
 app.post('/api/emotion/analyze', upload.single('audio'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Choose a voice recording first.' });
+  if (!req.file) return res.status(400).json({ error: 'Choose or record a voice sample first.' });
   try {
     const result = await predictEmotion(req.file.buffer);
-    res.json({ ...result, songs: await recommend({ mood: result.emotion, language: req.body.language || 'Tamil' }) });
+    res.json({
+      ...result,
+      songs: await recommend({ mood: result.emotion, language: req.body.language || 'Tamil' })
+    });
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
